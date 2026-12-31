@@ -14,6 +14,56 @@
   const LOGICAL_WIDTH = 1280;
   const LOGICAL_HEIGHT = 720;
 
+  let audioCtx = null;
+  function getAudioCtx() {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) audioCtx = new Ctx();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+    return audioCtx;
+  }
+
+  function playTone(freq, duration, type = "sine", gainVal = 0.08, endFreq = freq) {
+    const ctxAudio = getAudioCtx();
+    if (!ctxAudio) return;
+    const now = ctxAudio.currentTime;
+    const osc = ctxAudio.createOscillator();
+    const gain = ctxAudio.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq !== freq) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+    }
+    gain.gain.setValueAtTime(gainVal, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(ctxAudio.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  const sfx = {
+    rotate: () => playTone(320, 0.04, "triangle", 0.04, 240),
+    align: () => {
+      playTone(523.25, 0.14, "sine", 0.09);
+      setTimeout(() => playTone(659.25, 0.18, "sine", 0.09), 60);
+    },
+    warning: () => playTone(220, 0.22, "sawtooth", 0.05, 180),
+    waterRise: () => playTone(140, 0.3, "sine", 0.07, 90),
+    win: () => {
+      playTone(523.25, 0.16, "sine", 0.09);
+      setTimeout(() => playTone(659.25, 0.16, "sine", 0.09), 100);
+      setTimeout(() => playTone(783.99, 0.28, "sine", 0.1), 200);
+    },
+    lose: () => {
+      playTone(260, 0.2, "sawtooth", 0.07, 190);
+      setTimeout(() => playTone(170, 0.35, "sawtooth", 0.07, 110), 160);
+    },
+  };
+
   const LAYOUT = {
     statusBar: { x: 24, y: 20, w: 1232, h: 64 },
     playArea: { x: 24, y: 100, w: 920, h: 596 },
@@ -133,6 +183,7 @@
     if (state.waterTimer >= 10) {
       state.waterTimer -= 10;
       state.waterLevel = Math.min(state.waterLevel + 1, 5);
+      sfx.waterRise();
     }
   }
 
@@ -146,6 +197,7 @@
         h.timer = 0;
         const nextIdx = (order.indexOf(h.phase) + 1) % order.length;
         h.phase = order[nextIdx];
+        if (h.phase === "warning") sfx.warning();
       }
     }
   }
@@ -814,6 +866,7 @@
     state.draggingFilterId = null;
 
     if (outcome === "win") {
+      sfx.win();
       resultEyebrow.textContent = "CALIBRATION COMPLETE";
       resultEyebrow.classList.remove("is-fail");
       resultTitle.textContent = state.level === 1 ? "Crucible Stabilized" : "Smelting Hall Cleared";
@@ -821,6 +874,7 @@
       if (state.level < 2) nextLevelBtn.classList.remove("is-hidden");
       else nextLevelBtn.classList.add("is-hidden");
     } else {
+      sfx.lose();
       resultEyebrow.textContent = "CALIBRATION FAILED";
       resultEyebrow.classList.add("is-fail");
       resultTitle.textContent = state.level === 2 ? "Hall Flooded" : "Thermal Overload";
@@ -898,7 +952,13 @@
 
     const { x: mx, y: my } = getCanvasCoords(event);
     const angleDeg = (Math.atan2(my - filter.y, mx - filter.x) * 180) / Math.PI;
-    filter.angle = normalizeAngle(angleDeg);
+    const wasMatched = isFilterMatched(filter);
+    const nextAngle = normalizeAngle(angleDeg);
+    if (nextAngle !== filter.angle) {
+      filter.angle = nextAngle;
+      sfx.rotate();
+      if (!wasMatched && isFilterMatched(filter)) sfx.align();
+    }
   }
 
   function handleMouseUp() {
@@ -914,12 +974,18 @@
     if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
       event.preventDefault();
       if (!isFilterBlocked(selected.id)) {
+        const wasMatched = isFilterMatched(selected);
         selected.angle = normalizeAngle(selected.angle - step);
+        sfx.rotate();
+        if (!wasMatched && isFilterMatched(selected)) sfx.align();
       }
     } else if (event.key === "ArrowRight" || event.key === "ArrowDown") {
       event.preventDefault();
       if (!isFilterBlocked(selected.id)) {
+        const wasMatched = isFilterMatched(selected);
         selected.angle = normalizeAngle(selected.angle + step);
+        sfx.rotate();
+        if (!wasMatched && isFilterMatched(selected)) sfx.align();
       }
     } else if (event.key === "1" || event.key === "2" || event.key === "3") {
       state.selectedFilterId = Number(event.key);
