@@ -432,7 +432,8 @@
     for (const f of state.filters) {
       const isSelected = f.id === state.selectedFilterId;
       const matched = isFilterMatched(f);
-      const rad = (f.angle * Math.PI) / 180;
+      const shownAngle = f.displayAngle !== undefined ? f.displayAngle : f.angle;
+      const rad = (shownAngle * Math.PI) / 180;
 
       ctx.save();
       ctx.translate(f.x, f.y);
@@ -606,7 +607,7 @@
       ctx.fill();
     }
 
-    // Molten metal trough at the bottom of the foundry
+    // Molten metal trough at the bottom of the foundry with animated heat ripples
     const troughY = area.y + area.h - 28;
     const moltenGrad = ctx.createLinearGradient(area.x, troughY - 12, area.x, area.y + area.h);
     moltenGrad.addColorStop(0, "rgba(251, 191, 36, 0.9)");
@@ -614,6 +615,16 @@
     moltenGrad.addColorStop(1, "rgba(124, 45, 18, 1)");
     ctx.fillStyle = moltenGrad;
     ctx.fillRect(area.x + 20, troughY, area.w - 40, 28);
+
+    ctx.strokeStyle = "rgba(254, 240, 138, 0.45)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let mx = area.x + 24; mx < area.x + area.w - 24; mx += 16) {
+      const waveY = troughY + 8 + Math.sin(mx * 0.05 + state.time * 4) * 3;
+      if (mx === area.x + 24) ctx.moveTo(mx, waveY);
+      else ctx.lineTo(mx, waveY);
+    }
+    ctx.stroke();
 
     // Subtle optical grid
     ctx.strokeStyle = "rgba(56, 189, 248, 0.05)";
@@ -748,6 +759,13 @@
     updateSparks(dt);
     updateHazards(dt);
     updateWater(dt);
+
+    // Smoothly interpolate filter displayAngle toward target angle
+    for (const f of state.filters) {
+      if (f.displayAngle === undefined) f.displayAngle = f.angle;
+      let diff = ((f.angle - f.displayAngle + 540) % 360) - 180;
+      f.displayAngle = (f.displayAngle + diff * Math.min(1, dt * 16) + 360) % 360;
+    }
 
     if (state.started && !state.gameOver) {
       state.timeRemaining = Math.max(0, state.timeRemaining - dt);
