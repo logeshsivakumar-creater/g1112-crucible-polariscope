@@ -62,6 +62,8 @@
     outcome: null,
     level: 1,
     timeRemaining: LEVELS[1].duration,
+    waterLevel: 0,
+    waterTimer: 0,
     time: 0,
     lastTimestamp: 0,
     selectedFilterId: 1,
@@ -106,10 +108,32 @@
     return state.filters.every(isFilterMatched);
   }
 
+  function getWaterY() {
+    const area = LAYOUT.playArea;
+    return area.y + area.h - (105 + state.waterLevel * 55);
+  }
+
+  function isFilterSubmerged(filter) {
+    if (LEVELS[state.level].theme !== "flooded") return false;
+    return filter.y >= getWaterY();
+  }
+
   function isFilterBlocked(filterId) {
+    const filter = state.filters.find((f) => f.id === filterId);
+    if (filter && isFilterSubmerged(filter)) return true;
     return state.hazards.some(
       (h) => h.targetFilterId === filterId && h.phase === "active"
     );
+  }
+
+  function updateWater(dt) {
+    if (!state.started || state.gameOver) return;
+    if (LEVELS[state.level].theme !== "flooded") return;
+    state.waterTimer += dt;
+    if (state.waterTimer >= 10) {
+      state.waterTimer -= 10;
+      state.waterLevel = Math.min(state.waterLevel + 1, 5);
+    }
   }
 
   function updateHazards(dt) {
@@ -477,6 +501,17 @@
       ctx.font = "700 14px system-ui, sans-serif";
       ctx.fillText(`${f.angle}° ${matched ? "✓" : ""}`, 0, f.radius + 40);
 
+      if (isFilterSubmerged(f)) {
+        ctx.fillStyle = "rgba(8, 47, 73, 0.72)";
+        ctx.beginPath();
+        ctx.arc(0, 0, f.radius + 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#7dd3fc";
+        ctx.font = "700 11px system-ui, sans-serif";
+        ctx.fillText("SUBMERGED — DISABLED", 0, -f.radius - 16);
+      }
+
       ctx.restore();
     }
   }
@@ -505,13 +540,14 @@
       drawBrassPipe(area.x + 140, area.y + 52, area.x + 140, area.y + area.h - 110, 4);
       drawBrassPipe(area.x + area.w - 140, area.y + 52, area.x + area.w - 140, area.y + area.h - 110, 4);
 
-      // Shimmering flooded water/coolant surface at bottom
-      const waterY = area.y + area.h - 105;
+      // Shimmering flooded water/coolant surface at bottom (rises every 10s)
+      const waterY = getWaterY();
+      const waterHeight = area.y + area.h - waterY;
       const waterGrad = ctx.createLinearGradient(area.x, waterY, area.x, area.y + area.h);
       waterGrad.addColorStop(0, "rgba(14, 165, 233, 0.35)");
       waterGrad.addColorStop(1, "rgba(8, 47, 73, 0.92)");
       ctx.fillStyle = waterGrad;
-      ctx.fillRect(area.x, waterY, area.w, 105);
+      ctx.fillRect(area.x, waterY, area.w, waterHeight);
 
       ctx.strokeStyle = "rgba(125, 211, 252, 0.35)";
       ctx.lineWidth = 1.5;
@@ -711,6 +747,7 @@
 
     updateSparks(dt);
     updateHazards(dt);
+    updateWater(dt);
 
     if (state.started && !state.gameOver) {
       state.timeRemaining = Math.max(0, state.timeRemaining - dt);
@@ -732,6 +769,8 @@
     state.gameOver = false;
     state.outcome = null;
     state.timeRemaining = cfg.duration;
+    state.waterLevel = 0;
+    state.waterTimer = 0;
     state.selectedFilterId = 1;
     state.draggingFilterId = null;
     state.filters = cfg.filters.map((f) => ({ ...f }));
