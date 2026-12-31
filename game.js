@@ -754,6 +754,11 @@
       const activeBridges = state.bridges.filter(isBridgeActive).length;
       if (activeBridges === state.bridges.length && areAllFiltersMatched()) {
         endGame("win");
+      } else if (
+        LEVELS[state.level].theme === "flooded" &&
+        state.filters.some((f) => isFilterSubmerged(f) && !isFilterMatched(f))
+      ) {
+        endGame("lose", "Essential controls submerged before alignment!");
       } else if (state.timeRemaining <= 0) {
         endGame("lose");
       }
@@ -785,7 +790,7 @@
     ];
   }
 
-  function endGame(outcome) {
+  function endGame(outcome, customMessage) {
     state.gameOver = true;
     state.outcome = outcome;
     state.draggingFilterId = null;
@@ -800,9 +805,10 @@
     } else {
       resultEyebrow.textContent = "CALIBRATION FAILED";
       resultEyebrow.classList.add("is-fail");
-      resultTitle.textContent = "Thermal Overload";
+      resultTitle.textContent = state.level === 2 ? "Hall Flooded" : "Thermal Overload";
       const activeBridges = state.bridges.filter(isBridgeActive).length;
-      resultMessage.textContent = `Time expired. ${activeBridges}/${state.bridges.length} bridges aligned.`;
+      resultMessage.textContent =
+        customMessage || `Time expired. ${activeBridges}/${state.bridges.length} bridges aligned.`;
       nextLevelBtn.classList.add("is-hidden");
     }
     resultOverlay.classList.remove("is-hidden");
