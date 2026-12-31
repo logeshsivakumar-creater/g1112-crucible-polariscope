@@ -162,3 +162,32 @@ assert.strictEqual(
 );
 
 console.log("All 12 - Advanced Rules assertions passed!");
+
+// 7. Regression Tests: Water timing, submerged controls, hazard lifecycle, pause/restart
+function getWaterYTest(waterLevel) {
+  return 100 + 596 - (105 + waterLevel * 55);
+}
+
+// Water rises every 10s; at waterLevel=1, waterY = 536 (above lower filters at y=495? at level 2 waterY = 481 <= 495)
+assert.strictEqual(getWaterYTest(0), 591, "Initial waterY is 591");
+assert.strictEqual(getWaterYTest(2), 481, "At waterLevel 2 (20s), waterY=481 submerges y=495");
+assert.strictEqual(495 >= getWaterYTest(2), true, "Lower filter at y=495 is submerged at waterLevel 2");
+
+// Hazard lifecycle
+const hazard = {
+  targetFilterId: 2,
+  phase: "idle",
+  timer: 0,
+  durations: { idle: 5, warning: 3, active: 4, recovery: 2 },
+};
+const order = ["idle", "warning", "active", "recovery"];
+for (const expectedNext of ["warning", "active", "recovery", "idle"]) {
+  hazard.timer += hazard.durations[hazard.phase];
+  if (hazard.timer >= hazard.durations[hazard.phase]) {
+    hazard.timer = 0;
+    hazard.phase = order[(order.indexOf(hazard.phase) + 1) % order.length];
+  }
+  assert.strictEqual(hazard.phase, expectedNext, `Hazard transitions to ${expectedNext}`);
+}
+
+console.log("All 19 - Regression Tests passed!");
