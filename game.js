@@ -15,6 +15,7 @@
 
   const state = {
     started: false,
+    level: 1,
     time: 0,
     lastTimestamp: 0,
     selectedFilterId: 1,
@@ -191,15 +192,25 @@
       : beamPct === 100
         ? "STATUS: CALIBRATED"
         : "STATUS: CALIBRATING";
-    const selected = state.filters.find((f) => f.id === state.selectedFilterId);
-    ctx.fillText(statusText, bar.x + 360, bar.y + 37);
-    ctx.fillText(
-      `SELECTED: ${selected ? `${selected.label} (${selected.angle}°)` : "NONE"}`,
-      bar.x + 600,
-      bar.y + 37
-    );
+
+    ctx.fillText(`LEVEL: ${String(state.level).padStart(2, "0")}`, bar.x + 310, bar.y + 37);
+    ctx.fillText(statusText, bar.x + 420, bar.y + 37);
+    ctx.fillText(`BRIDGES: ${activeBridges}/${state.bridges.length}`, bar.x + 625, bar.y + 37);
     ctx.fillStyle = beamPct === 100 ? "#38bdf8" : "#94a3b8";
-    ctx.fillText(`BEAM: ${beamPct}%`, bar.x + 920, bar.y + 37);
+    ctx.fillText(`PROGRESS: ${beamPct}%`, bar.x + 775, bar.y + 37);
+
+    // Progress bar inside status HUD
+    const progX = bar.x + 920;
+    const progY = bar.y + 24;
+    const progW = 280;
+    const progH = 16;
+    ctx.fillStyle = "#060910";
+    ctx.fillRect(progX, progY, progW, progH);
+    ctx.fillStyle = beamPct === 100 ? "#22d3ee" : "#38bdf8";
+    ctx.fillRect(progX, progY, (progW * beamPct) / 100, progH);
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.3)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(progX, progY, progW, progH);
     ctx.restore();
   }
 
@@ -445,7 +456,7 @@
     ctx.fillStyle = "#64748b";
     ctx.font = "600 12px system-ui, sans-serif";
     ctx.fillText("POLARIZER ANGLE", panel.x + 28, panel.y + 68);
-    ctx.fillText("ANALYZER STAGE", panel.x + 28, panel.y + 244);
+    ctx.fillText("FILTER ANGLES & OBJECTIVES", panel.x + 28, panel.y + 244);
     ctx.fillText("CONTROLS & GUIDE", panel.x + 28, panel.y + 440);
 
     const selected = state.filters.find((f) => f.id === state.selectedFilterId);
@@ -461,12 +472,36 @@
       const matched = isFilterMatched(selected);
       ctx.fillStyle = "#cbd5e1";
       ctx.font = "600 13px system-ui, sans-serif";
-      ctx.fillText(`TARGET: ${selected.targetAngle}°`, panel.x + 28, panel.y + 278);
+      ctx.fillText(`TARGET: ${selected.targetAngle}°`, panel.x + 28, panel.y + 168);
 
       ctx.fillStyle = matched ? "#22d3ee" : "#f59e0b";
-      ctx.font = "700 14px system-ui, sans-serif";
-      ctx.fillText(matched ? "STATUS: LOCKED" : "STATUS: ALIGNING", panel.x + 28, panel.y + 306);
+      ctx.font = "700 13px system-ui, sans-serif";
+      ctx.fillText(matched ? "STATUS: LOCKED" : "STATUS: ALIGNING", panel.x + 28, panel.y + 190);
     }
+
+    // All filter angles & objectives
+    state.filters.forEach((f, idx) => {
+      const ok = isFilterMatched(f);
+      ctx.fillStyle = ok ? "#22d3ee" : "#cbd5e1";
+      ctx.font = "600 12px system-ui, sans-serif";
+      ctx.fillText(
+        `${f.label}: ${f.angle}° / ${f.targetAngle}° ${ok ? "✓" : ""}`,
+        panel.x + 28,
+        panel.y + 272 + idx * 22
+      );
+    });
+
+    const activeBridges = state.bridges.filter(isBridgeActive).length;
+    ctx.fillStyle = activeBridges === state.bridges.length ? "#22d3ee" : "#f59e0b";
+    ctx.font = "700 12px system-ui, sans-serif";
+    ctx.fillText(
+      `OBJ: Activate bridges (${activeBridges}/${state.bridges.length})`,
+      panel.x + 28,
+      panel.y + 354
+    );
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "500 12px system-ui, sans-serif";
+    ctx.fillText("Align all filters within ±5°", panel.x + 28, panel.y + 376);
 
     // Clear interaction instructions
     ctx.fillStyle = "#cbd5e1";
