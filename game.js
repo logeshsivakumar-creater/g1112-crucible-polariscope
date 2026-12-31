@@ -17,6 +17,16 @@
     started: false,
     time: 0,
     lastTimestamp: 0,
+    selectedFilterId: 1,
+    filters: [
+      { id: 1, label: "FILTER A", x: 250, y: 398, radius: 58, angle: 0 },
+      { id: 2, label: "FILTER B", x: 484, y: 398, radius: 58, angle: 45 },
+      { id: 3, label: "FILTER C", x: 718, y: 398, radius: 58, angle: 90 },
+    ],
+    bridges: [
+      { x1: 308, y1: 398, x2: 426, y2: 398, height: 28 },
+      { x1: 542, y1: 398, x2: 660, y2: 398, height: 28 },
+    ],
     sparks: Array.from({ length: 36 }, () => ({
       x: 80 + Math.random() * 800,
       y: 250 + Math.random() * 420,
@@ -159,12 +169,111 @@
     ctx.fillStyle = "#94a3b8";
     ctx.font = "600 13px system-ui, sans-serif";
     const statusText = state.started ? "STATUS: CALIBRATING" : "STATUS: STANDBY";
+    const selected = state.filters.find((f) => f.id === state.selectedFilterId);
     ctx.fillText(statusText, bar.x + 360, bar.y + 37);
-    ctx.fillText("ALIGNMENT: 000°", bar.x + 620, bar.y + 37);
-    ctx.fillText("BEAM: 0%", bar.x + 840, bar.y + 37);
+    ctx.fillText(
+      `SELECTED: ${selected ? `${selected.label} (${selected.angle}°)` : "NONE"}`,
+      bar.x + 600,
+      bar.y + 37
+    );
+    ctx.fillText("BEAM: 0%", bar.x + 920, bar.y + 37);
     ctx.restore();
   }
 
+  function drawGlassBridges() {
+    for (const b of state.bridges) {
+      const w = b.x2 - b.x1;
+      const y = b.y1 - b.height / 2;
+
+      ctx.save();
+      const glassGrad = ctx.createLinearGradient(b.x1, y, b.x1, y + b.height);
+      glassGrad.addColorStop(0, "rgba(186, 230, 253, 0.28)");
+      glassGrad.addColorStop(0.5, "rgba(56, 189, 248, 0.12)");
+      glassGrad.addColorStop(1, "rgba(14, 165, 233, 0.24)");
+
+      ctx.fillStyle = glassGrad;
+      ctx.fillRect(b.x1, y, w, b.height);
+
+      ctx.strokeStyle = "rgba(186, 230, 253, 0.55)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(b.x1, y, w, b.height);
+
+      // Subtle diagonal specular highlight
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.2)";
+      ctx.beginPath();
+      ctx.moveTo(b.x1 + 14, y + 4);
+      ctx.lineTo(b.x1 + 32, y + b.height - 4);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawPolarizationFilters() {
+    for (const f of state.filters) {
+      const isSelected = f.id === state.selectedFilterId;
+      const rad = (f.angle * Math.PI) / 180;
+
+      ctx.save();
+      ctx.translate(f.x, f.y);
+
+      // Selection glow
+      if (isSelected) {
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.75)";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, f.radius + 7, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Outer metallic ring
+      ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+      ctx.strokeStyle = isSelected ? "#38bdf8" : "#d99b38";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, f.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Polarized lens with rotating axis lines
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, f.radius - 4, 0, Math.PI * 2);
+      ctx.clip();
+
+      ctx.rotate(rad);
+      ctx.strokeStyle = isSelected
+        ? "rgba(125, 211, 252, 0.45)"
+        : "rgba(148, 163, 184, 0.32)";
+      ctx.lineWidth = 1.5;
+      for (let offset = -f.radius; offset <= f.radius; offset += 12) {
+        ctx.beginPath();
+        ctx.moveTo(-f.radius, offset);
+        ctx.lineTo(f.radius, offset);
+        ctx.stroke();
+      }
+
+      // Primary polarization axis indicator
+      ctx.strokeStyle = isSelected ? "#38bdf8" : "#f59e0b";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(-f.radius + 6, 0);
+      ctx.lineTo(f.radius - 6, 0);
+      ctx.stroke();
+      ctx.restore();
+
+      // Label & angle readout
+      ctx.fillStyle = isSelected ? "#f8fafc" : "#94a3b8";
+      ctx.font = "700 12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(f.label, 0, f.radius + 22);
+
+      ctx.fillStyle = isSelected ? "#38bdf8" : "#f59e0b";
+      ctx.font = "700 14px system-ui, sans-serif";
+      ctx.fillText(`${f.angle}°`, 0, f.radius + 40);
+
+      ctx.restore();
+    }
+  }
   function drawPlayArea() {
     const area = LAYOUT.playArea;
     drawSectionFrame(area, "OPTICAL CHAMBER");
@@ -254,25 +363,9 @@
       ctx.fill();
     }
 
-    // Polariscope ring centered in the playing area
-    const cx = area.x + area.w / 2;
-    const cy = area.y + area.h / 2;
-    const radius = 150;
-
-    ctx.translate(cx, cy);
-    ctx.rotate(state.time * 0.25);
-
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.32)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, radius, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.strokeStyle = "rgba(245, 158, 11, 0.4)";
-    ctx.beginPath();
-    ctx.moveTo(-radius - 16, 0);
-    ctx.lineTo(radius + 16, 0);
-    ctx.stroke();
+    // Polariscope glass bridges & selectable polarization filters
+    drawGlassBridges();
+    drawPolarizationFilters();
 
     ctx.restore();
   }
@@ -325,6 +418,25 @@
     startOverlay.classList.add("is-hidden");
   }
 
+  function handleCanvasClick(event) {
+    if (!state.started) return;
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = LOGICAL_WIDTH / rect.width;
+    const scaleY = LOGICAL_HEIGHT / rect.height;
+    const mx = (event.clientX - rect.left) * scaleX;
+    const my = (event.clientY - rect.top) * scaleY;
+
+    for (const f of state.filters) {
+      const dx = mx - f.x;
+      const dy = my - f.y;
+      if (dx * dx + dy * dy <= f.radius * f.radius) {
+        state.selectedFilterId = f.id;
+        break;
+      }
+    }
+  }
+
+  canvas.addEventListener("click", handleCanvasClick);
   startBtn.addEventListener("click", startGame);
 
   requestAnimationFrame(loop);
