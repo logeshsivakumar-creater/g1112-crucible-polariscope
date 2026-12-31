@@ -20,13 +20,13 @@
     selectedFilterId: 1,
     draggingFilterId: null,
     filters: [
-      { id: 1, label: "FILTER A", x: 250, y: 398, radius: 58, angle: 0 },
-      { id: 2, label: "FILTER B", x: 484, y: 398, radius: 58, angle: 45 },
-      { id: 3, label: "FILTER C", x: 718, y: 398, radius: 58, angle: 90 },
+      { id: 1, label: "FILTER A", x: 250, y: 398, radius: 58, angle: 0, targetAngle: 45 },
+      { id: 2, label: "FILTER B", x: 484, y: 398, radius: 58, angle: 45, targetAngle: 135 },
+      { id: 3, label: "FILTER C", x: 718, y: 398, radius: 58, angle: 90, targetAngle: 90 },
     ],
     bridges: [
-      { x1: 308, y1: 398, x2: 426, y2: 398, height: 28 },
-      { x1: 542, y1: 398, x2: 660, y2: 398, height: 28 },
+      { x1: 308, y1: 398, x2: 426, y2: 398, height: 28, fromId: 1, toId: 2 },
+      { x1: 542, y1: 398, x2: 660, y2: 398, height: 28, fromId: 2, toId: 3 },
     ],
     sparks: Array.from({ length: 36 }, () => ({
       x: 80 + Math.random() * 800,
@@ -38,6 +38,21 @@
       maxLife: 1.2 + Math.random() * 1.8,
     })),
   };
+
+  function angleDiff(a, b) {
+    const diff = Math.abs(a - b) % 360;
+    return diff > 180 ? 360 - diff : diff;
+  }
+
+  function isFilterMatched(filter) {
+    return angleDiff(filter.angle, filter.targetAngle) <= 5;
+  }
+
+  function isBridgeActive(bridge) {
+    const f1 = state.filters.find((f) => f.id === bridge.fromId);
+    const f2 = state.filters.find((f) => f.id === bridge.toId);
+    return Boolean(f1 && f2 && isFilterMatched(f1) && isFilterMatched(f2));
+  }
 
   function updateSparks(dt) {
     const area = LAYOUT.playArea;
@@ -169,7 +184,13 @@
 
     ctx.fillStyle = "#94a3b8";
     ctx.font = "600 13px system-ui, sans-serif";
-    const statusText = state.started ? "STATUS: CALIBRATING" : "STATUS: STANDBY";
+    const activeBridges = state.bridges.filter(isBridgeActive).length;
+    const beamPct = Math.round((activeBridges / state.bridges.length) * 100);
+    const statusText = !state.started
+      ? "STATUS: STANDBY"
+      : beamPct === 100
+        ? "STATUS: CALIBRATED"
+        : "STATUS: CALIBRATING";
     const selected = state.filters.find((f) => f.id === state.selectedFilterId);
     ctx.fillText(statusText, bar.x + 360, bar.y + 37);
     ctx.fillText(
@@ -177,7 +198,8 @@
       bar.x + 600,
       bar.y + 37
     );
-    ctx.fillText("BEAM: 0%", bar.x + 920, bar.y + 37);
+    ctx.fillStyle = beamPct === 100 ? "#38bdf8" : "#94a3b8";
+    ctx.fillText(`BEAM: ${beamPct}%`, bar.x + 920, bar.y + 37);
     ctx.restore();
   }
 
@@ -185,26 +207,52 @@
     for (const b of state.bridges) {
       const w = b.x2 - b.x1;
       const y = b.y1 - b.height / 2;
+      const active = isBridgeActive(b);
 
       ctx.save();
       const glassGrad = ctx.createLinearGradient(b.x1, y, b.x1, y + b.height);
-      glassGrad.addColorStop(0, "rgba(186, 230, 253, 0.28)");
-      glassGrad.addColorStop(0.5, "rgba(56, 189, 248, 0.12)");
-      glassGrad.addColorStop(1, "rgba(14, 165, 233, 0.24)");
+      glassGrad.addColorStop(0, active ? "rgba(56, 189, 248, 0.42)" : "rgba(186, 230, 253, 0.28)");
+      glassGrad.addColorStop(0.5, active ? "rgba(34, 211, 238, 0.24)" : "rgba(56, 189, 248, 0.12)");
+      glassGrad.addColorStop(1, active ? "rgba(14, 165, 233, 0.38)" : "rgba(14, 165, 233, 0.24)");
 
       ctx.fillStyle = glassGrad;
       ctx.fillRect(b.x1, y, w, b.height);
 
-      ctx.strokeStyle = "rgba(186, 230, 253, 0.55)";
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = active ? "#38bdf8" : "rgba(186, 230, 253, 0.55)";
+      ctx.lineWidth = active ? 2 : 1.5;
       ctx.strokeRect(b.x1, y, w, b.height);
 
-      // Subtle diagonal specular highlight
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.2)";
-      ctx.beginPath();
-      ctx.moveTo(b.x1 + 14, y + 4);
-      ctx.lineTo(b.x1 + 32, y + b.height - 4);
-      ctx.stroke();
+      // Reveal bright cyan stress lines when connected filters match target angles
+      if (active) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(b.x1 + 1, y + 1, w - 2, b.height - 2);
+        ctx.clip();
+
+        ctx.shadowColor = "#22d3ee";
+        ctx.shadowBlur = 10;
+        ctx.strokeStyle = "#67e8f9";
+        ctx.lineWidth = 2;
+
+        for (let row = -1; row <= 1; row++) {
+          ctx.beginPath();
+          for (let px = 0; px <= w; px += 6) {
+            const wave = Math.sin(px * 0.12 - state.time * 5 + row * 1.4) * 4;
+            const sy = b.y1 + row * 6 + wave;
+            if (px === 0) ctx.moveTo(b.x1 + px, sy);
+            else ctx.lineTo(b.x1 + px, sy);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else {
+        // Subtle diagonal specular highlight
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.2)";
+        ctx.beginPath();
+        ctx.moveTo(b.x1 + 14, y + 4);
+        ctx.lineTo(b.x1 + 32, y + b.height - 4);
+        ctx.stroke();
+      }
       ctx.restore();
     }
   }
@@ -399,6 +447,15 @@
       ctx.fillStyle = "#38bdf8";
       ctx.font = "700 28px system-ui, sans-serif";
       ctx.fillText(`${selected.angle}°`, panel.x + 28, panel.y + 140);
+
+      const matched = isFilterMatched(selected);
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "600 13px system-ui, sans-serif";
+      ctx.fillText(`TARGET: ${selected.targetAngle}°`, panel.x + 28, panel.y + 278);
+
+      ctx.fillStyle = matched ? "#22d3ee" : "#f59e0b";
+      ctx.font = "700 14px system-ui, sans-serif";
+      ctx.fillText(matched ? "STATUS: LOCKED" : "STATUS: ALIGNING", panel.x + 28, panel.y + 306);
     }
 
     // Clear interaction instructions
