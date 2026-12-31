@@ -3,6 +3,12 @@
   const ctx = canvas.getContext("2d");
   const startOverlay = document.getElementById("startOverlay");
   const startBtn = document.getElementById("startBtn");
+  const resultOverlay = document.getElementById("resultOverlay");
+  const resultEyebrow = document.getElementById("resultEyebrow");
+  const resultTitle = document.getElementById("resultTitle");
+  const resultMessage = document.getElementById("resultMessage");
+  const restartBtn = document.getElementById("restartBtn");
+  const menuBtn = document.getElementById("menuBtn");
 
   const LOGICAL_WIDTH = 1280;
   const LOGICAL_HEIGHT = 720;
@@ -13,18 +19,25 @@
     controlPanel: { x: 960, y: 100, w: 296, h: 596 },
   };
 
+  const INITIAL_FILTERS = [
+    { id: 1, label: "FILTER A", x: 250, y: 398, radius: 58, angle: 0, targetAngle: 45 },
+    { id: 2, label: "FILTER B", x: 484, y: 398, radius: 58, angle: 45, targetAngle: 135 },
+    { id: 3, label: "FILTER C", x: 718, y: 398, radius: 58, angle: 90, targetAngle: 90 },
+  ];
+
+  const LEVEL_DURATION = 60;
+
   const state = {
     started: false,
+    gameOver: false,
+    outcome: null,
     level: 1,
+    timeRemaining: LEVEL_DURATION,
     time: 0,
     lastTimestamp: 0,
     selectedFilterId: 1,
     draggingFilterId: null,
-    filters: [
-      { id: 1, label: "FILTER A", x: 250, y: 398, radius: 58, angle: 0, targetAngle: 45 },
-      { id: 2, label: "FILTER B", x: 484, y: 398, radius: 58, angle: 45, targetAngle: 135 },
-      { id: 3, label: "FILTER C", x: 718, y: 398, radius: 58, angle: 90, targetAngle: 90 },
-    ],
+    filters: INITIAL_FILTERS.map((f) => ({ ...f })),
     bridges: [
       { x1: 308, y1: 398, x2: 426, y2: 398, height: 28, fromId: 1, toId: 2 },
       { x1: 542, y1: 398, x2: 660, y2: 398, height: 28, fromId: 2, toId: 3 },
@@ -194,15 +207,16 @@
         : "STATUS: CALIBRATING";
 
     ctx.fillText(`LEVEL: ${String(state.level).padStart(2, "0")}`, bar.x + 310, bar.y + 37);
-    ctx.fillText(statusText, bar.x + 420, bar.y + 37);
-    ctx.fillText(`BRIDGES: ${activeBridges}/${state.bridges.length}`, bar.x + 625, bar.y + 37);
+    ctx.fillText(statusText, bar.x + 410, bar.y + 37);
+    ctx.fillText(`BRIDGES: ${activeBridges}/${state.bridges.length}`, bar.x + 595, bar.y + 37);
+    ctx.fillText(`TIME: ${Math.ceil(state.timeRemaining)}s`, bar.x + 735, bar.y + 37);
     ctx.fillStyle = beamPct === 100 ? "#38bdf8" : "#94a3b8";
-    ctx.fillText(`PROGRESS: ${beamPct}%`, bar.x + 775, bar.y + 37);
+    ctx.fillText(`PROGRESS: ${beamPct}%`, bar.x + 835, bar.y + 37);
 
     // Progress bar inside status HUD
-    const progX = bar.x + 920;
+    const progX = bar.x + 965;
     const progY = bar.y + 24;
-    const progW = 280;
+    const progW = 240;
     const progH = 16;
     ctx.fillStyle = "#060910";
     ctx.fillRect(progX, progY, progW, progH);
@@ -536,14 +550,70 @@
     state.time += dt;
 
     updateSparks(dt);
+
+    if (state.started && !state.gameOver) {
+      state.timeRemaining = Math.max(0, state.timeRemaining - dt);
+      const activeBridges = state.bridges.filter(isBridgeActive).length;
+      if (activeBridges === state.bridges.length) {
+        endGame("win");
+      } else if (state.timeRemaining <= 0) {
+        endGame("lose");
+      }
+    }
+
     render();
     requestAnimationFrame(loop);
   }
 
+  function resetGame() {
+    state.gameOver = false;
+    state.outcome = null;
+    state.timeRemaining = LEVEL_DURATION;
+    state.selectedFilterId = 1;
+    state.draggingFilterId = null;
+    state.filters = INITIAL_FILTERS.map((f) => ({ ...f }));
+  }
+
+  function endGame(outcome) {
+    state.gameOver = true;
+    state.outcome = outcome;
+    state.draggingFilterId = null;
+
+    if (outcome === "win") {
+      resultEyebrow.textContent = "CALIBRATION COMPLETE";
+      resultEyebrow.classList.remove("is-fail");
+      resultTitle.textContent = "Crucible Stabilized";
+      resultMessage.textContent = `All ${state.bridges.length} optical bridges aligned with ${Math.ceil(state.timeRemaining)}s remaining.`;
+    } else {
+      resultEyebrow.textContent = "CALIBRATION FAILED";
+      resultEyebrow.classList.add("is-fail");
+      resultTitle.textContent = "Thermal Overload";
+      const activeBridges = state.bridges.filter(isBridgeActive).length;
+      resultMessage.textContent = `Time expired. ${activeBridges}/${state.bridges.length} bridges aligned.`;
+    }
+    resultOverlay.classList.remove("is-hidden");
+  }
+
   function startGame() {
     if (state.started) return;
+    resetGame();
     state.started = true;
     startOverlay.classList.add("is-hidden");
+    resultOverlay.classList.add("is-hidden");
+  }
+
+  function restartGame() {
+    resetGame();
+    state.started = true;
+    resultOverlay.classList.add("is-hidden");
+    startOverlay.classList.add("is-hidden");
+  }
+
+  function returnToMainMenu() {
+    resetGame();
+    state.started = false;
+    resultOverlay.classList.add("is-hidden");
+    startOverlay.classList.remove("is-hidden");
   }
 
   function getCanvasCoords(event) {
@@ -611,6 +681,8 @@
   window.addEventListener("mouseup", handleMouseUp);
   window.addEventListener("keydown", handleKeyDown);
   startBtn.addEventListener("click", startGame);
+  restartBtn.addEventListener("click", restartGame);
+  menuBtn.addEventListener("click", returnToMainMenu);
 
   requestAnimationFrame(loop);
 })();
