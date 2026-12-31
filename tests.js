@@ -63,3 +63,60 @@ assert.strictEqual(isBridgeActive(bridges[0], filters), true, "Bridge 1 active w
 assert.strictEqual(isBridgeActive(bridges[1], filters), true, "Bridge 2 active when Filter B & C match");
 
 console.log("All 07 - Interaction Tests passed!");
+
+// 5. Level 1 Test: Complete Foundry Calibration level
+const LEVEL_DURATION = 60;
+const INITIAL_FILTERS = [
+  { id: 1, label: "FILTER A", x: 250, y: 398, radius: 58, angle: 0, targetAngle: 45 },
+  { id: 2, label: "FILTER B", x: 484, y: 398, radius: 58, angle: 45, targetAngle: 135 },
+  { id: 3, label: "FILTER C", x: 718, y: 398, radius: 58, angle: 90, targetAngle: 90 },
+];
+
+const levelState = {
+  level: 1,
+  started: true,
+  gameOver: false,
+  outcome: null,
+  timeRemaining: LEVEL_DURATION,
+  filters: INITIAL_FILTERS.map((f) => ({ ...f })),
+  bridges: [
+    { fromId: 1, toId: 2 },
+    { fromId: 2, toId: 3 },
+  ],
+};
+
+// Initial state check
+assert.strictEqual(levelState.level, 1, "Level 1 active");
+assert.strictEqual(
+  levelState.bridges.filter((b) => isBridgeActive(b, levelState.filters)).length,
+  0,
+  "Initially 0 bridges active"
+);
+
+// Align Filter A -> 45° and Filter B -> 135°
+levelState.filters[0].angle = 45;
+levelState.filters[1].angle = 135;
+
+const activeAfterAB = levelState.bridges.filter((b) =>
+  isBridgeActive(b, levelState.filters)
+).length;
+assert.strictEqual(activeAfterAB, 2, "Both bridges active when A=45°, B=135°, C=90°");
+
+if (activeAfterAB === levelState.bridges.length) {
+  levelState.gameOver = true;
+  levelState.outcome = "win";
+}
+assert.strictEqual(levelState.outcome, "win", "Level 1 completes with win outcome");
+
+// Reset check
+levelState.gameOver = false;
+levelState.outcome = null;
+levelState.timeRemaining = LEVEL_DURATION;
+levelState.filters = INITIAL_FILTERS.map((f) => ({ ...f }));
+assert.strictEqual(
+  levelState.bridges.filter((b) => isBridgeActive(b, levelState.filters)).length,
+  0,
+  "Reset restores 0 active bridges"
+);
+
+console.log("All 10 - Level 1 Test assertions passed!");
