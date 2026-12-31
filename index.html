@@ -11,12 +11,31 @@
     <div class="canvas-wrapper">
       <canvas id="gameCanvas" width="1280" height="720" aria-label="G1112: Crucible Polariscope game screen"></canvas>
 
+      <button id="pauseBtn" type="button" class="btn-pause is-hidden">Pause</button>
+
       <div id="startOverlay" class="overlay">
         <div class="title-card">
           <p class="eyebrow">G1112</p>
           <h1>Crucible Polariscope</h1>
           <p class="subtitle">Align the optics. Calibrate the beam.</p>
+          <div class="level-select">
+            <button id="level1Btn" type="button" class="btn-level">Level 1: Foundry</button>
+            <button id="level2Btn" type="button" class="btn-level is-locked" disabled>Level 2: Smelting Hall (Locked)</button>
+          </div>
           <button id="startBtn" type="button" class="btn-start">Start</button>
+        </div>
+      </div>
+
+      <div id="pauseOverlay" class="overlay is-hidden">
+        <div class="title-card">
+          <p class="eyebrow">SYSTEM PAUSED</p>
+          <h1>Calibration Paused</h1>
+          <p class="subtitle">Press Esc or Resume to continue.</p>
+          <div class="result-actions">
+            <button id="resumeBtn" type="button" class="btn-start">Resume</button>
+            <button id="pauseRestartBtn" type="button" class="btn-secondary">Restart</button>
+            <button id="pauseMenuBtn" type="button" class="btn-secondary">Main Menu</button>
+          </div>
         </div>
       </div>
 

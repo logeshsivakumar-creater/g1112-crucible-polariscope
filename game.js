@@ -10,6 +10,13 @@
   const restartBtn = document.getElementById("restartBtn");
   const menuBtn = document.getElementById("menuBtn");
   const nextLevelBtn = document.getElementById("nextLevelBtn");
+  const pauseBtn = document.getElementById("pauseBtn");
+  const pauseOverlay = document.getElementById("pauseOverlay");
+  const resumeBtn = document.getElementById("resumeBtn");
+  const pauseRestartBtn = document.getElementById("pauseRestartBtn");
+  const pauseMenuBtn = document.getElementById("pauseMenuBtn");
+  const level1Btn = document.getElementById("level1Btn");
+  const level2Btn = document.getElementById("level2Btn");
 
   const LOGICAL_WIDTH = 1280;
   const LOGICAL_HEIGHT = 720;
@@ -108,9 +115,11 @@
 
   const state = {
     started: false,
+    paused: false,
     gameOver: false,
     outcome: null,
     level: 1,
+    unlockedLevel: 1,
     timeRemaining: LEVELS[1].duration,
     waterLevel: 0,
     waterTimer: 0,
@@ -177,7 +186,7 @@
   }
 
   function updateWater(dt) {
-    if (!state.started || state.gameOver) return;
+    if (!state.started || state.paused || state.gameOver) return;
     if (LEVELS[state.level].theme !== "flooded") return;
     state.waterTimer += dt;
     if (state.waterTimer >= 10) {
@@ -188,7 +197,7 @@
   }
 
   function updateHazards(dt) {
-    if (!state.started || state.gameOver) return;
+    if (!state.started || state.paused || state.gameOver) return;
     const order = ["idle", "warning", "active", "recovery"];
     for (const h of state.hazards) {
       h.timer += dt;
@@ -819,7 +828,7 @@
       f.displayAngle = (f.displayAngle + diff * Math.min(1, dt * 16) + 360) % 360;
     }
 
-    if (state.started && !state.gameOver) {
+    if (state.started && !state.paused && !state.gameOver) {
       state.timeRemaining = Math.max(0, state.timeRemaining - dt);
       const activeBridges = state.bridges.filter(isBridgeActive).length;
       if (activeBridges === state.bridges.length && areAllFiltersMatched()) {
@@ -838,9 +847,26 @@
     requestAnimationFrame(loop);
   }
 
+  function updateLevelButtons() {
+    level1Btn.classList.toggle("is-active", state.level === 1);
+    level2Btn.classList.toggle("is-active", state.level === 2);
+    if (state.unlockedLevel >= 2) {
+      level2Btn.disabled = false;
+      level2Btn.classList.remove("is-locked");
+      level2Btn.textContent = "Level 2: Smelting Hall";
+    }
+  }
+
+  function togglePause(forceState) {
+    if (!state.started || state.gameOver) return;
+    state.paused = typeof forceState === "boolean" ? forceState : !state.paused;
+    pauseOverlay.classList.toggle("is-hidden", !state.paused);
+  }
+
   function resetGame(levelNum = state.level) {
     const cfg = LEVELS[levelNum] || LEVELS[1];
     state.level = levelNum;
+    state.paused = false;
     state.gameOver = false;
     state.outcome = null;
     state.timeRemaining = cfg.duration;
@@ -867,6 +893,10 @@
 
     if (outcome === "win") {
       sfx.win();
+      if (state.level === 1) {
+        state.unlockedLevel = Math.max(state.unlockedLevel, 2);
+        updateLevelButtons();
+      }
       resultEyebrow.textContent = "CALIBRATION COMPLETE";
       resultEyebrow.classList.remove("is-fail");
       resultTitle.textContent = state.level === 1 ? "Crucible Stabilized" : "Smelting Hall Cleared";
@@ -895,24 +925,31 @@
 
   function startGame() {
     if (state.started) return;
-    resetGame();
+    resetGame(state.level);
     state.started = true;
     startOverlay.classList.add("is-hidden");
     resultOverlay.classList.add("is-hidden");
+    pauseOverlay.classList.add("is-hidden");
+    pauseBtn.classList.remove("is-hidden");
   }
 
   function restartGame() {
-    resetGame();
+    resetGame(state.level);
     state.started = true;
     resultOverlay.classList.add("is-hidden");
+    pauseOverlay.classList.add("is-hidden");
     startOverlay.classList.add("is-hidden");
+    pauseBtn.classList.remove("is-hidden");
   }
 
   function returnToMainMenu() {
-    resetGame();
+    resetGame(state.level);
     state.started = false;
     resultOverlay.classList.add("is-hidden");
+    pauseOverlay.classList.add("is-hidden");
+    pauseBtn.classList.add("is-hidden");
     startOverlay.classList.remove("is-hidden");
+    updateLevelButtons();
   }
 
   function getCanvasCoords(event) {
@@ -966,7 +1003,11 @@
   }
 
   function handleKeyDown(event) {
-    if (!state.started) return;
+    if (event.key === "Escape" || event.key === "p" || event.key === "P") {
+      togglePause();
+      return;
+    }
+    if (!state.started || state.paused || state.gameOver) return;
     const selected = state.filters.find((f) => f.id === state.selectedFilterId);
     if (!selected) return;
 
@@ -1000,6 +1041,21 @@
   nextLevelBtn.addEventListener("click", goToNextLevel);
   restartBtn.addEventListener("click", () => restartGame());
   menuBtn.addEventListener("click", returnToMainMenu);
+  pauseBtn.addEventListener("click", () => togglePause());
+  resumeBtn.addEventListener("click", () => togglePause(false));
+  pauseRestartBtn.addEventListener("click", () => restartGame());
+  pauseMenuBtn.addEventListener("click", returnToMainMenu);
+  level1Btn.addEventListener("click", () => {
+    state.level = 1;
+    updateLevelButtons();
+  });
+  level2Btn.addEventListener("click", () => {
+    if (state.unlockedLevel >= 2) {
+      state.level = 2;
+      updateLevelButtons();
+    }
+  });
+  updateLevelButtons();
 
   requestAnimationFrame(loop);
 })();

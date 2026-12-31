@@ -145,3 +145,52 @@ body {
 .eyebrow.is-fail {
   color: var(--accent-amber);
 }
+
+.level-select {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin-bottom: 20px;
+}
+
+.btn-level {
+  appearance: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  background: rgba(30, 41, 59, 0.85);
+  cursor: pointer;
+}
+
+.btn-level.is-active {
+  border-color: var(--accent-cyan);
+  color: var(--accent-cyan);
+}
+
+.btn-level.is-locked {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-pause {
+  position: absolute;
+  top: 14px;
+  right: 18px;
+  z-index: 5;
+  appearance: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  background: rgba(15, 23, 42, 0.85);
+  cursor: pointer;
+}
+
+.btn-pause.is-hidden {
+  display: none;
+}
