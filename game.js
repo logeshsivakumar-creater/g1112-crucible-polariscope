@@ -18,6 +18,7 @@
     time: 0,
     lastTimestamp: 0,
     selectedFilterId: 1,
+    draggingFilterId: null,
     filters: [
       { id: 1, label: "FILTER A", x: 250, y: 398, radius: 58, angle: 0 },
       { id: 2, label: "FILTER B", x: 484, y: 398, radius: 58, angle: 45 },
@@ -387,7 +388,32 @@
     ctx.font = "600 12px system-ui, sans-serif";
     ctx.fillText("POLARIZER ANGLE", panel.x + 28, panel.y + 68);
     ctx.fillText("ANALYZER STAGE", panel.x + 28, panel.y + 244);
-    ctx.fillText("BEAM OUTPUT", panel.x + 28, panel.y + 440);
+    ctx.fillText("CONTROLS & GUIDE", panel.x + 28, panel.y + 440);
+
+    const selected = state.filters.find((f) => f.id === state.selectedFilterId);
+    if (selected) {
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "700 15px system-ui, sans-serif";
+      ctx.fillText(`${selected.label}`, panel.x + 28, panel.y + 102);
+
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "700 28px system-ui, sans-serif";
+      ctx.fillText(`${selected.angle}°`, panel.x + 28, panel.y + 140);
+    }
+
+    // Clear interaction instructions
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "500 12px system-ui, sans-serif";
+    const instructions = [
+      "• Click filter to select",
+      "• Drag filter to rotate",
+      "• ← / → Arrows: Rotate ±5°",
+      "• Shift + Arrows: Fine ±1°",
+      "• Keys 1 / 2 / 3: Quick select",
+    ];
+    instructions.forEach((line, i) => {
+      ctx.fillText(line, panel.x + 28, panel.y + 468 + i * 20);
+    });
     ctx.restore();
   }
 
@@ -418,25 +444,70 @@
     startOverlay.classList.add("is-hidden");
   }
 
-  function handleCanvasClick(event) {
-    if (!state.started) return;
+  function getCanvasCoords(event) {
     const rect = canvas.getBoundingClientRect();
     const scaleX = LOGICAL_WIDTH / rect.width;
     const scaleY = LOGICAL_HEIGHT / rect.height;
-    const mx = (event.clientX - rect.left) * scaleX;
-    const my = (event.clientY - rect.top) * scaleY;
+    return {
+      x: (event.clientX - rect.left) * scaleX,
+      y: (event.clientY - rect.top) * scaleY,
+    };
+  }
+
+  function normalizeAngle(deg) {
+    return ((Math.round(deg) % 360) + 360) % 360;
+  }
+
+  function handleMouseDown(event) {
+    if (!state.started) return;
+    const { x: mx, y: my } = getCanvasCoords(event);
 
     for (const f of state.filters) {
       const dx = mx - f.x;
       const dy = my - f.y;
       if (dx * dx + dy * dy <= f.radius * f.radius) {
         state.selectedFilterId = f.id;
+        state.draggingFilterId = f.id;
         break;
       }
     }
   }
 
-  canvas.addEventListener("click", handleCanvasClick);
+  function handleMouseMove(event) {
+    if (!state.started || state.draggingFilterId === null) return;
+    const filter = state.filters.find((f) => f.id === state.draggingFilterId);
+    if (!filter) return;
+
+    const { x: mx, y: my } = getCanvasCoords(event);
+    const angleDeg = (Math.atan2(my - filter.y, mx - filter.x) * 180) / Math.PI;
+    filter.angle = normalizeAngle(angleDeg);
+  }
+
+  function handleMouseUp() {
+    state.draggingFilterId = null;
+  }
+
+  function handleKeyDown(event) {
+    if (!state.started) return;
+    const selected = state.filters.find((f) => f.id === state.selectedFilterId);
+    if (!selected) return;
+
+    const step = event.shiftKey ? 1 : 5;
+    if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      event.preventDefault();
+      selected.angle = normalizeAngle(selected.angle - step);
+    } else if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      event.preventDefault();
+      selected.angle = normalizeAngle(selected.angle + step);
+    } else if (event.key === "1" || event.key === "2" || event.key === "3") {
+      state.selectedFilterId = Number(event.key);
+    }
+  }
+
+  canvas.addEventListener("mousedown", handleMouseDown);
+  window.addEventListener("mousemove", handleMouseMove);
+  window.addEventListener("mouseup", handleMouseUp);
+  window.addEventListener("keydown", handleKeyDown);
   startBtn.addEventListener("click", startGame);
 
   requestAnimationFrame(loop);
