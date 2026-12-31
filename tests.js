@@ -120,3 +120,45 @@ assert.strictEqual(
 );
 
 console.log("All 10 - Level 1 Test assertions passed!");
+
+// 6. Advanced Rules Test: Level 2 interconnected 5-node network
+const level2Filters = [
+  { id: 1, angle: 0, targetAngle: 30 },
+  { id: 2, angle: 60, targetAngle: 120 },
+  { id: 3, angle: 90, targetAngle: 60 },
+  { id: 4, angle: 180, targetAngle: 90 },
+  { id: 5, angle: 270, targetAngle: 150 },
+];
+const level2Bridges = [
+  { fromId: 1, toId: 2 },
+  { fromId: 2, toId: 3 },
+  { fromId: 1, toId: 4 },
+  { fromId: 4, toId: 5 },
+  { fromId: 5, toId: 3 },
+];
+
+assert.strictEqual(
+  level2Bridges.filter((b) => isBridgeActive(b, level2Filters)).length,
+  0,
+  "Level 2 starts with 0 active bridges"
+);
+
+// Align all 5 interconnected nodes
+level2Filters[0].angle = 30;
+level2Filters[1].angle = 120;
+level2Filters[2].angle = 60;
+level2Filters[3].angle = 90;
+level2Filters[4].angle = 150;
+
+assert.strictEqual(
+  level2Filters.every(isFilterMatched),
+  true,
+  "All 5 interconnected filters matched"
+);
+assert.strictEqual(
+  level2Bridges.filter((b) => isBridgeActive(b, level2Filters)).length,
+  5,
+  "All 5 interconnected bridges active"
+);
+
+console.log("All 12 - Advanced Rules assertions passed!");

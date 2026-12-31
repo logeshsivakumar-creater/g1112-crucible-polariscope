@@ -94,6 +94,10 @@
     return Boolean(f1 && f2 && isFilterMatched(f1) && isFilterMatched(f2));
   }
 
+  function areAllFiltersMatched() {
+    return state.filters.every(isFilterMatched);
+  }
+
   function updateSparks(dt) {
     const area = LAYOUT.playArea;
     for (const s of state.sparks) {
@@ -574,16 +578,17 @@
     });
 
     const activeBridges = state.bridges.filter(isBridgeActive).length;
-    ctx.fillStyle = activeBridges === state.bridges.length ? "#22d3ee" : "#f59e0b";
+    const lockedNodes = state.filters.filter(isFilterMatched).length;
+    ctx.fillStyle =
+      activeBridges === state.bridges.length && areAllFiltersMatched()
+        ? "#22d3ee"
+        : "#f59e0b";
     ctx.font = "700 12px system-ui, sans-serif";
     ctx.fillText(
-      `OBJ: Activate bridges (${activeBridges}/${state.bridges.length})`,
+      `OBJ: Bridges (${activeBridges}/${state.bridges.length}) | Nodes (${lockedNodes}/${state.filters.length})`,
       panel.x + 28,
-      panel.y + 354
+      panel.y + 392
     );
-    ctx.fillStyle = "#94a3b8";
-    ctx.font = "500 12px system-ui, sans-serif";
-    ctx.fillText("Align all filters within ±5°", panel.x + 28, panel.y + 376);
 
     // Clear interaction instructions
     ctx.fillStyle = "#cbd5e1";
@@ -622,7 +627,7 @@
     if (state.started && !state.gameOver) {
       state.timeRemaining = Math.max(0, state.timeRemaining - dt);
       const activeBridges = state.bridges.filter(isBridgeActive).length;
-      if (activeBridges === state.bridges.length) {
+      if (activeBridges === state.bridges.length && areAllFiltersMatched()) {
         endGame("win");
       } else if (state.timeRemaining <= 0) {
         endGame("lose");
