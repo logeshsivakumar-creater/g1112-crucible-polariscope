@@ -68,6 +68,14 @@
     draggingFilterId: null,
     filters: LEVELS[1].filters.map((f) => ({ ...f })),
     bridges: LEVELS[1].bridges.map((b) => ({ ...b })),
+    hazards: [
+      {
+        targetFilterId: 2,
+        phase: "idle",
+        timer: 0,
+        durations: { idle: 5, warning: 3, active: 4, recovery: 2 },
+      },
+    ],
     sparks: Array.from({ length: 36 }, () => ({
       x: 80 + Math.random() * 800,
       y: 250 + Math.random() * 420,
@@ -96,6 +104,26 @@
 
   function areAllFiltersMatched() {
     return state.filters.every(isFilterMatched);
+  }
+
+  function isFilterBlocked(filterId) {
+    return state.hazards.some(
+      (h) => h.targetFilterId === filterId && h.phase === "active"
+    );
+  }
+
+  function updateHazards(dt) {
+    if (!state.started || state.gameOver) return;
+    const order = ["idle", "warning", "active", "recovery"];
+    for (const h of state.hazards) {
+      h.timer += dt;
+      const limit = h.durations[h.phase];
+      if (h.timer >= limit) {
+        h.timer = 0;
+        const nextIdx = (order.indexOf(h.phase) + 1) % order.length;
+        h.phase = order[nextIdx];
+      }
+    }
   }
 
   function updateSparks(dt) {
@@ -256,6 +284,64 @@
     ctx.lineWidth = 1;
     ctx.strokeRect(progX, progY, progW, progH);
     ctx.restore();
+  }
+
+  function drawHazards() {
+    for (const h of state.hazards) {
+      const f = state.filters.find((flt) => flt.id === h.targetFilterId);
+      if (!f || h.phase === "idle") continue;
+
+      ctx.save();
+      ctx.translate(f.x, f.y);
+
+      if (h.phase === "warning") {
+        const pulse = 0.5 + 0.5 * Math.sin(state.time * 10);
+        const remaining = Math.ceil(h.durations.warning - h.timer);
+        ctx.strokeStyle = `rgba(245, 158, 11, ${0.45 + 0.45 * pulse})`;
+        ctx.lineWidth = 4;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, f.radius + 18, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = "#fbbf24";
+        ctx.font = "700 12px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`⚠ SLAG WARNING (${remaining}s)`, 0, -f.radius - 16);
+      } else if (h.phase === "active") {
+        // Cooling molten-slag crust blocking the filter
+        ctx.fillStyle = "rgba(28, 25, 23, 0.86)";
+        ctx.beginPath();
+        ctx.arc(0, 0, f.radius + 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "#ea580c";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, f.radius + 4, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = "#fb7185";
+        ctx.font = "700 12px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("SLAG CRUST — BLOCKED", 0, -f.radius - 16);
+      } else if (h.phase === "recovery") {
+        const alpha = Math.max(0, 1 - h.timer / h.durations.recovery);
+        ctx.strokeStyle = `rgba(148, 163, 184, ${alpha.toFixed(2)})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, f.radius + 10, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "700 11px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("COOLING / RECOVERING", 0, -f.radius - 16);
+      }
+
+      ctx.restore();
+    }
   }
 
   function drawGlassBridges() {
@@ -519,9 +605,10 @@
       ctx.fill();
     }
 
-    // Polariscope glass bridges & selectable polarization filters
+    // Polariscope glass bridges, selectable polarization filters, & slag hazards
     drawGlassBridges();
     drawPolarizationFilters();
+    drawHazards();
 
     ctx.restore();
   }
@@ -623,6 +710,7 @@
     state.time += dt;
 
     updateSparks(dt);
+    updateHazards(dt);
 
     if (state.started && !state.gameOver) {
       state.timeRemaining = Math.max(0, state.timeRemaining - dt);
@@ -648,6 +736,14 @@
     state.draggingFilterId = null;
     state.filters = cfg.filters.map((f) => ({ ...f }));
     state.bridges = cfg.bridges.map((b) => ({ ...b }));
+    state.hazards = [
+      {
+        targetFilterId: 2,
+        phase: "idle",
+        timer: 0,
+        durations: { idle: 5, warning: 3, active: 4, recovery: 2 },
+      },
+    ];
   }
 
   function endGame(outcome) {
@@ -733,6 +829,7 @@
 
   function handleMouseMove(event) {
     if (!state.started || state.draggingFilterId === null) return;
+    if (isFilterBlocked(state.draggingFilterId)) return;
     const filter = state.filters.find((f) => f.id === state.draggingFilterId);
     if (!filter) return;
 
@@ -753,10 +850,14 @@
     const step = event.shiftKey ? 1 : 5;
     if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
       event.preventDefault();
-      selected.angle = normalizeAngle(selected.angle - step);
+      if (!isFilterBlocked(selected.id)) {
+        selected.angle = normalizeAngle(selected.angle - step);
+      }
     } else if (event.key === "ArrowRight" || event.key === "ArrowDown") {
       event.preventDefault();
-      selected.angle = normalizeAngle(selected.angle + step);
+      if (!isFilterBlocked(selected.id)) {
+        selected.angle = normalizeAngle(selected.angle + step);
+      }
     } else if (event.key === "1" || event.key === "2" || event.key === "3") {
       state.selectedFilterId = Number(event.key);
     }
