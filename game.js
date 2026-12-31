@@ -9,6 +9,7 @@
   const resultMessage = document.getElementById("resultMessage");
   const restartBtn = document.getElementById("restartBtn");
   const menuBtn = document.getElementById("menuBtn");
+  const nextLevelBtn = document.getElementById("nextLevelBtn");
 
   const LOGICAL_WIDTH = 1280;
   const LOGICAL_HEIGHT = 720;
@@ -19,29 +20,54 @@
     controlPanel: { x: 960, y: 100, w: 296, h: 596 },
   };
 
-  const INITIAL_FILTERS = [
-    { id: 1, label: "FILTER A", x: 250, y: 398, radius: 58, angle: 0, targetAngle: 45 },
-    { id: 2, label: "FILTER B", x: 484, y: 398, radius: 58, angle: 45, targetAngle: 135 },
-    { id: 3, label: "FILTER C", x: 718, y: 398, radius: 58, angle: 90, targetAngle: 90 },
-  ];
-
-  const LEVEL_DURATION = 60;
+  const LEVELS = {
+    1: {
+      name: "FOUNDRY CALIBRATION",
+      theme: "foundry",
+      duration: 60,
+      filters: [
+        { id: 1, label: "FILTER A", x: 250, y: 398, radius: 58, angle: 0, targetAngle: 45 },
+        { id: 2, label: "FILTER B", x: 484, y: 398, radius: 58, angle: 45, targetAngle: 135 },
+        { id: 3, label: "FILTER C", x: 718, y: 398, radius: 58, angle: 90, targetAngle: 90 },
+      ],
+      bridges: [
+        { x1: 308, y1: 398, x2: 426, y2: 398, height: 28, fromId: 1, toId: 2 },
+        { x1: 542, y1: 398, x2: 660, y2: 398, height: 28, fromId: 2, toId: 3 },
+      ],
+    },
+    2: {
+      name: "FLOODED SMELTING HALL",
+      theme: "flooded",
+      duration: 90,
+      filters: [
+        { id: 1, label: "FILTER A", x: 185, y: 300, radius: 50, angle: 0, targetAngle: 30 },
+        { id: 2, label: "FILTER B", x: 484, y: 240, radius: 50, angle: 60, targetAngle: 120 },
+        { id: 3, label: "FILTER C", x: 783, y: 300, radius: 50, angle: 90, targetAngle: 60 },
+        { id: 4, label: "FILTER D", x: 335, y: 495, radius: 50, angle: 180, targetAngle: 90 },
+        { id: 5, label: "FILTER E", x: 635, y: 495, radius: 50, angle: 270, targetAngle: 150 },
+      ],
+      bridges: [
+        { x1: 233, y1: 290, x2: 436, y2: 250, height: 22, fromId: 1, toId: 2 },
+        { x1: 532, y1: 250, x2: 735, y2: 290, height: 22, fromId: 2, toId: 3 },
+        { x1: 215, y1: 340, x2: 305, y2: 455, height: 22, fromId: 1, toId: 4 },
+        { x1: 385, y1: 495, x2: 585, y2: 495, height: 22, fromId: 4, toId: 5 },
+        { x1: 665, y1: 455, x2: 753, y2: 340, height: 22, fromId: 5, toId: 3 },
+      ],
+    },
+  };
 
   const state = {
     started: false,
     gameOver: false,
     outcome: null,
     level: 1,
-    timeRemaining: LEVEL_DURATION,
+    timeRemaining: LEVELS[1].duration,
     time: 0,
     lastTimestamp: 0,
     selectedFilterId: 1,
     draggingFilterId: null,
-    filters: INITIAL_FILTERS.map((f) => ({ ...f })),
-    bridges: [
-      { x1: 308, y1: 398, x2: 426, y2: 398, height: 28, fromId: 1, toId: 2 },
-      { x1: 542, y1: 398, x2: 660, y2: 398, height: 28, fromId: 2, toId: 3 },
-    ],
+    filters: LEVELS[1].filters.map((f) => ({ ...f })),
+    bridges: LEVELS[1].bridges.map((b) => ({ ...b })),
     sparks: Array.from({ length: 36 }, () => ({
       x: 80 + Math.random() * 800,
       y: 250 + Math.random() * 420,
@@ -230,28 +256,34 @@
 
   function drawGlassBridges() {
     for (const b of state.bridges) {
-      const w = b.x2 - b.x1;
-      const y = b.y1 - b.height / 2;
+      const dx = b.x2 - b.x1;
+      const dy = b.y2 - b.y1;
+      const len = Math.hypot(dx, dy);
+      const angle = Math.atan2(dy, dx);
       const active = isBridgeActive(b);
 
       ctx.save();
-      const glassGrad = ctx.createLinearGradient(b.x1, y, b.x1, y + b.height);
+      ctx.translate(b.x1, b.y1);
+      ctx.rotate(angle);
+
+      const y = -b.height / 2;
+      const glassGrad = ctx.createLinearGradient(0, y, 0, y + b.height);
       glassGrad.addColorStop(0, active ? "rgba(56, 189, 248, 0.42)" : "rgba(186, 230, 253, 0.28)");
       glassGrad.addColorStop(0.5, active ? "rgba(34, 211, 238, 0.24)" : "rgba(56, 189, 248, 0.12)");
       glassGrad.addColorStop(1, active ? "rgba(14, 165, 233, 0.38)" : "rgba(14, 165, 233, 0.24)");
 
       ctx.fillStyle = glassGrad;
-      ctx.fillRect(b.x1, y, w, b.height);
+      ctx.fillRect(0, y, len, b.height);
 
       ctx.strokeStyle = active ? "#38bdf8" : "rgba(186, 230, 253, 0.55)";
       ctx.lineWidth = active ? 2 : 1.5;
-      ctx.strokeRect(b.x1, y, w, b.height);
+      ctx.strokeRect(0, y, len, b.height);
 
       // Reveal bright cyan stress lines when connected filters match target angles
       if (active) {
         ctx.save();
         ctx.beginPath();
-        ctx.rect(b.x1 + 1, y + 1, w - 2, b.height - 2);
+        ctx.rect(1, y + 1, len - 2, b.height - 2);
         ctx.clip();
 
         ctx.shadowColor = "#22d3ee";
@@ -261,11 +293,11 @@
 
         for (let row = -1; row <= 1; row++) {
           ctx.beginPath();
-          for (let px = 0; px <= w; px += 6) {
+          for (let px = 0; px <= len; px += 6) {
             const wave = Math.sin(px * 0.12 - state.time * 5 + row * 1.4) * 4;
-            const sy = b.y1 + row * 6 + wave;
-            if (px === 0) ctx.moveTo(b.x1 + px, sy);
-            else ctx.lineTo(b.x1 + px, sy);
+            const sy = row * 6 + wave;
+            if (px === 0) ctx.moveTo(px, sy);
+            else ctx.lineTo(px, sy);
           }
           ctx.stroke();
         }
@@ -274,8 +306,8 @@
         // Subtle diagonal specular highlight
         ctx.strokeStyle = "rgba(255, 255, 255, 0.2)";
         ctx.beginPath();
-        ctx.moveTo(b.x1 + 14, y + 4);
-        ctx.lineTo(b.x1 + 32, y + b.height - 4);
+        ctx.moveTo(14, y + 4);
+        ctx.lineTo(32, y + b.height - 4);
         ctx.stroke();
       }
       ctx.restore();
@@ -360,7 +392,8 @@
   }
   function drawPlayArea() {
     const area = LAYOUT.playArea;
-    drawSectionFrame(area, "OPTICAL CHAMBER");
+    const currentLevel = LEVELS[state.level];
+    drawSectionFrame(area, currentLevel.name);
 
     // Clipped foundry & optical chamber inside the main playing area
     ctx.save();
@@ -368,13 +401,48 @@
     ctx.rect(area.x + 1, area.y + 1, area.w - 2, area.h - 2);
     ctx.clip();
 
-    // Dark iron backplate
-    const chamberGrad = ctx.createLinearGradient(area.x, area.y, area.x, area.y + area.h);
-    chamberGrad.addColorStop(0, "#0b101b");
-    chamberGrad.addColorStop(0.75, "#111622");
-    chamberGrad.addColorStop(1, "#1e120d");
-    ctx.fillStyle = chamberGrad;
-    ctx.fillRect(area.x, area.y, area.w, area.h);
+    if (currentLevel.theme === "flooded") {
+      // Flooded Smelting Hall: dark steel + deep coolant basin + overhead conduits
+      const hallGrad = ctx.createLinearGradient(area.x, area.y, area.x, area.y + area.h);
+      hallGrad.addColorStop(0, "#070d18");
+      hallGrad.addColorStop(0.62, "#0b1726");
+      hallGrad.addColorStop(1, "#082f49");
+      ctx.fillStyle = hallGrad;
+      ctx.fillRect(area.x, area.y, area.w, area.h);
+
+      // Overhead brass & iron conduits
+      drawBrassPipe(area.x + 20, area.y + 52, area.x + area.w - 20, area.y + 52, 4);
+      drawBrassPipe(area.x + 140, area.y + 52, area.x + 140, area.y + area.h - 110, 4);
+      drawBrassPipe(area.x + area.w - 140, area.y + 52, area.x + area.w - 140, area.y + area.h - 110, 4);
+
+      // Shimmering flooded water/coolant surface at bottom
+      const waterY = area.y + area.h - 105;
+      const waterGrad = ctx.createLinearGradient(area.x, waterY, area.x, area.y + area.h);
+      waterGrad.addColorStop(0, "rgba(14, 165, 233, 0.35)");
+      waterGrad.addColorStop(1, "rgba(8, 47, 73, 0.92)");
+      ctx.fillStyle = waterGrad;
+      ctx.fillRect(area.x, waterY, area.w, 105);
+
+      ctx.strokeStyle = "rgba(125, 211, 252, 0.35)";
+      ctx.lineWidth = 1.5;
+      for (let wy = waterY + 12; wy < area.y + area.h - 10; wy += 22) {
+        ctx.beginPath();
+        for (let wx = area.x + 20; wx < area.x + area.w - 20; wx += 24) {
+          const offset = Math.sin(wx * 0.04 + state.time * 2.2 + wy) * 3;
+          if (wx === area.x + 20) ctx.moveTo(wx, wy + offset);
+          else ctx.lineTo(wx, wy + offset);
+        }
+        ctx.stroke();
+      }
+    } else {
+      // Dark iron backplate
+      const chamberGrad = ctx.createLinearGradient(area.x, area.y, area.x, area.y + area.h);
+      chamberGrad.addColorStop(0, "#0b101b");
+      chamberGrad.addColorStop(0.75, "#111622");
+      chamberGrad.addColorStop(1, "#1e120d");
+      ctx.fillStyle = chamberGrad;
+      ctx.fillRect(area.x, area.y, area.w, area.h);
+    }
 
     // Glowing furnaces on left and right walls
     const flicker = 0.85 + Math.sin(state.time * 7) * 0.1 + Math.cos(state.time * 13) * 0.05;
@@ -565,13 +633,16 @@
     requestAnimationFrame(loop);
   }
 
-  function resetGame() {
+  function resetGame(levelNum = state.level) {
+    const cfg = LEVELS[levelNum] || LEVELS[1];
+    state.level = levelNum;
     state.gameOver = false;
     state.outcome = null;
-    state.timeRemaining = LEVEL_DURATION;
+    state.timeRemaining = cfg.duration;
     state.selectedFilterId = 1;
     state.draggingFilterId = null;
-    state.filters = INITIAL_FILTERS.map((f) => ({ ...f }));
+    state.filters = cfg.filters.map((f) => ({ ...f }));
+    state.bridges = cfg.bridges.map((b) => ({ ...b }));
   }
 
   function endGame(outcome) {
@@ -582,16 +653,26 @@
     if (outcome === "win") {
       resultEyebrow.textContent = "CALIBRATION COMPLETE";
       resultEyebrow.classList.remove("is-fail");
-      resultTitle.textContent = "Crucible Stabilized";
+      resultTitle.textContent = state.level === 1 ? "Crucible Stabilized" : "Smelting Hall Cleared";
       resultMessage.textContent = `All ${state.bridges.length} optical bridges aligned with ${Math.ceil(state.timeRemaining)}s remaining.`;
+      if (state.level < 2) nextLevelBtn.classList.remove("is-hidden");
+      else nextLevelBtn.classList.add("is-hidden");
     } else {
       resultEyebrow.textContent = "CALIBRATION FAILED";
       resultEyebrow.classList.add("is-fail");
       resultTitle.textContent = "Thermal Overload";
       const activeBridges = state.bridges.filter(isBridgeActive).length;
       resultMessage.textContent = `Time expired. ${activeBridges}/${state.bridges.length} bridges aligned.`;
+      nextLevelBtn.classList.add("is-hidden");
     }
     resultOverlay.classList.remove("is-hidden");
+  }
+
+  function goToNextLevel() {
+    resetGame(2);
+    state.started = true;
+    resultOverlay.classList.add("is-hidden");
+    startOverlay.classList.add("is-hidden");
   }
 
   function startGame() {
@@ -681,7 +762,8 @@
   window.addEventListener("mouseup", handleMouseUp);
   window.addEventListener("keydown", handleKeyDown);
   startBtn.addEventListener("click", startGame);
-  restartBtn.addEventListener("click", restartGame);
+  nextLevelBtn.addEventListener("click", goToNextLevel);
+  restartBtn.addEventListener("click", () => restartGame());
   menuBtn.addEventListener("click", returnToMainMenu);
 
   requestAnimationFrame(loop);
