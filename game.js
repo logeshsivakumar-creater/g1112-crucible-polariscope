@@ -260,17 +260,27 @@
   function drawPolarizationFilters() {
     for (const f of state.filters) {
       const isSelected = f.id === state.selectedFilterId;
+      const matched = isFilterMatched(f);
       const rad = (f.angle * Math.PI) / 180;
 
       ctx.save();
       ctx.translate(f.x, f.y);
+
+      // Alignment feedback ring (cyan when matched, amber/rose when misaligned)
+      ctx.strokeStyle = matched
+        ? "rgba(34, 211, 238, 0.85)"
+        : "rgba(245, 158, 11, 0.45)";
+      ctx.lineWidth = matched ? 3.5 : 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, f.radius + 11, 0, Math.PI * 2);
+      ctx.stroke();
 
       // Selection glow
       if (isSelected) {
         ctx.strokeStyle = "rgba(56, 189, 248, 0.75)";
         ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.arc(0, 0, f.radius + 7, 0, Math.PI * 2);
+        ctx.arc(0, 0, f.radius + 6, 0, Math.PI * 2);
         ctx.stroke();
       }
 
@@ -316,9 +326,9 @@
       ctx.textAlign = "center";
       ctx.fillText(f.label, 0, f.radius + 22);
 
-      ctx.fillStyle = isSelected ? "#38bdf8" : "#f59e0b";
+      ctx.fillStyle = matched ? "#22d3ee" : isSelected ? "#38bdf8" : "#f59e0b";
       ctx.font = "700 14px system-ui, sans-serif";
-      ctx.fillText(`${f.angle}°`, 0, f.radius + 40);
+      ctx.fillText(`${f.angle}° ${matched ? "✓" : ""}`, 0, f.radius + 40);
 
       ctx.restore();
     }
